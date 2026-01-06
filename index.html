@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- 修正 Favicon 404 錯誤 -->
+    <link rel="icon" href="data:,">
+    <title>Watch Sheet</title>
+    <style>
+        /* =========================================
+           Apple Watch 極簡黑底風格 CSS
+           ========================================= */
+        
+        body { 
+            background-color: #000; 
+            color: #fff; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0; 
+            padding: 5px; 
+            text-align: center; 
+            -webkit-text-size-adjust: 100%;
+        }
+        
+        /* 載入與錯誤訊息 */
+        #loading { color: #0A84FF; font-weight: bold; margin-top: 50px; font-size: 20px; }
+        .error-msg { color: #ff453a; margin-top: 20px; font-size: 18px; word-break: break-word; }
+
+        /* 登入區塊 */
+        #login-box { margin-top: 40px; }
+        h3 { font-size: 22px; margin-bottom: 20px; color: #00c300; }
+        .login-input { 
+            width: 90%; 
+            padding: 12px; 
+            border-radius: 12px; 
+            border: 2px solid #333; 
+            background: #1c1c1e; 
+            color: white; 
+            font-size: 20px; 
+            text-align: center; 
+            margin-bottom: 20px; 
+        }
+        .login-btn { 
+            width: 90%; 
+            padding: 12px; 
+            background: #00c300; 
+            border: none; 
+            border-radius: 12px; 
+            color: white; 
+            font-weight: bold; 
+            font-size: 20px; 
+        }
+
+        /* --- 檔案切換選單 (橫向捲動) --- */
+        .file-menu {
+            display: flex;
+            overflow-x: auto;
+            gap: 10px;
+            padding: 10px 5px;
+            margin-bottom: 10px;
+            -webkit-overflow-scrolling: touch;
+            border-bottom: 1px solid #333;
+            /* 隱藏捲軸 */
+            scrollbar-width: none; 
+            -ms-overflow-style: none;
+        }
+        .file-menu::-webkit-scrollbar { display: none; }
+
+        .file-btn {
+            flex: 0 0 auto; /* 不壓縮按鈕 */
+            padding: 8px 16px;
+            background: #1c1c1e;
+            color: #888;
+            border: 1px solid #333;
+            border-radius: 20px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .file-btn.active {
+            background: #0A84FF;
+            color: white;
+            border-color: #0A84FF;
+        }
+
+        /* 表格樣式 */
+        .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 5px; }
+        table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+        
+        th { 
+            background-color: #1c1c1e; 
+            color: #0A84FF; 
+            padding: 10px 8px; 
+            border-bottom: 2px solid #333; 
+            position: sticky; 
+            top: 0; 
+            text-align: left;
+            font-size: 18px; 
+        }
+        
+        td { 
+            padding: 12px 8px; 
+            border-bottom: 1px solid #333; 
+            font-size: 20px; 
+            text-align: left; 
+            line-height: 1.4;
+        }
+        
+        tr:nth-child(even) { background-color: #111; }
+
+        /* A欄樣式 (固定且縮小寬度) */
+        th:first-child, td:first-child { 
+            min-width: 60px; 
+            max-width: 80px; 
+            color: #00c300; 
+            font-weight: bold; 
+            position: sticky; 
+            left: 0; 
+            background-color: #000; 
+            z-index: 1; 
+            font-size: 18px; 
+            white-space: normal; /* 允許換行 */
+            word-wrap: break-word; 
+            word-break: break-all; 
+            vertical-align: middle;
+        }
+        tr:nth-child(even) td:first-child { background-color: #111; } 
+
+        /* 分頁按鈕區 */
+        .nav-box { display: flex; justify-content: space-between; gap: 10px; margin: 15px 0; }
+        
+        .page-btn { 
+            flex: 1; 
+            padding: 12px; 
+            background: #333; 
+            color: white; 
+            border: 1px solid #555; 
+            border-radius: 12px; 
+            font-size: 20px; 
+            font-weight: bold; 
+            cursor: pointer;
+        }
+        .page-btn:active { background: #555; }
+        .page-btn:disabled { opacity: 0.3; cursor: default; }
+        
+        .refresh-btn { 
+            width: 100%; 
+            background: #0A84FF; 
+            border: none; 
+            margin-top: 20px; 
+            padding: 15px; 
+            font-size: 18px; 
+            border-radius: 12px; 
+            color: white; 
+            font-weight: bold; 
+            cursor: pointer;
+        }
+        
+        #pageInfo { line-height: 50px; font-size: 16px; color: #aaa; }
+    </style>
+</head>
+<body>
+
+    <!-- 1. 登入畫面 -->
+    <div id="login-box" style="display:none;">
+        <h3>🔒 請輸入存取密碼</h3>
+        <input type="password" id="secretInput" class="login-input" placeholder="密碼">
+        <br>
+        <button onclick="saveSecret()" class="login-btn">解鎖資料</button>
+    </div>
+
+    <!-- 2. 狀態區 -->
+    <div id="loading" style="display:none;">正在連線...</div>
+
+    <!-- 3. 資料顯示區 -->
+    <div id="content" style="display:none;">
+        
+        <!-- 檔案切換選單 -->
+        <div id="fileMenu" class="file-menu"></div>
+
+        <div class="nav-box">
+            <button class="page-btn" id="prevBtn" onclick="changePage(-1)">⬅️</button>
+            <span id="pageInfo"></span>
+            <button class="page-btn" id="nextBtn" onclick="changePage(1)">➡️</button>
+        </div>
+
+        <div class="table-container">
+            <table id="dataTable">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <button class="refresh-btn" onclick="fetchData()">🔄 重新整理</button>
+        <button onclick="logout()" style="margin-top:30px; background:#333; border:none; font-size:14px; color:#888; padding:10px;">登出 / 清除密碼</button>
+    </div>
+
+    <script>
+        // ==========================================
+        // 【設定區】請務必在此填入您的 GAS 網址
+        // 注意：請保留雙引號，網址結尾通常是 /exec
+        // ==========================================
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbx0NiJgaXqhUbLCXnmEtgZ0AR6qXHb2pdonUteHEGnMCvWdrThpDxQ5RFU8_KZ8NPd2DA/exec"; 
+        // ==========================================
+        
+        let currentPage = -1;
+        let userToken = "";
+        let currentDocIndex = 0; // 當前查看的檔案索引
+
+        // 初始化
+        window.onload = () => {
+            // 防呆檢查
+            if (!GAS_URL || GAS_URL.includes("請貼上")) {
+                document.body.innerHTML = "<h3 style='color:red;padding:20px;'>❌ 設定錯誤<br><br>請編輯 index.html<br>填入正確的 GAS_URL</h3>";
+                return;
+            }
+
+            const savedToken = localStorage.getItem("sheet_token");
+            const savedDocIndex = localStorage.getItem("sheet_doc_index");
+            
+            if (savedDocIndex) currentDocIndex = parseInt(savedDocIndex);
+
+            if (savedToken) {
+                userToken = savedToken;
+                initApp();
+            } else {
+                showLogin();
+            }
+        };
+
+        function showLogin() {
+            document.getElementById('login-box').style.display = 'block';
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('content').style.display = 'none';
+        }
+
+        function saveSecret() {
+            const input = document.getElementById('secretInput').value;
+            if (!input) return alert("請輸入密碼");
+            userToken = input;
+            localStorage.setItem("sheet_token", userToken);
+            initApp();
+        }
+
+        function logout() {
+            localStorage.removeItem("sheet_token");
+            location.reload();
+        }
+
+        // 初始化應用程式：取得檔案列表
+        function initApp() {
+            document.getElementById('login-box').style.display = 'none';
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('loading').innerText = "取得檔案列表中...";
+
+            let url = `${GAS_URL}?mode=api&token=${encodeURIComponent(userToken)}&action=getList`;
+
+            fetch(url)
+            .then(res => res.json())
+            .then(json => {
+                if (json.status === 'success') {
+                    renderMenu(json.list);
+                    fetchData(); // 載入預設檔案
+                } else {
+                    document.getElementById('loading').innerHTML = `<div class="error-msg">${json.message}</div>`;
+                    if(json.message && json.message.includes("密碼")) {
+                        setTimeout(() => { logout(); }, 2000);
+                    }
+                }
+            })
+            .catch(err => {
+                document.getElementById('loading').innerHTML = `<span style="color:red">連線失敗</span><br><small>${err}</small>`;
+                console.error(err);
+            });
+        }
+
+        // 渲染檔案選單
+        function renderMenu(list) {
+            const menu = document.getElementById('fileMenu');
+            menu.innerHTML = "";
+            
+            // 檢查索引是否有效，如果無效則重置為 0
+            if (currentDocIndex >= list.length) currentDocIndex = 0;
+
+            list.forEach(item => {
+                const btn = document.createElement("button");
+                btn.className = `file-btn ${item.index === currentDocIndex ? 'active' : ''}`;
+                btn.innerText = item.name;
+                btn.onclick = () => switchDoc(item.index);
+                menu.appendChild(btn);
+            });
+        }
+
+        // 切換檔案
+        function switchDoc(index) {
+            if (index === currentDocIndex) return; // 點同一個不用重載
+
+            currentDocIndex = index;
+            localStorage.setItem("sheet_doc_index", index);
+            
+            // 更新按鈕樣式
+            const btns = document.querySelectorAll('.file-btn');
+            btns.forEach((btn, i) => {
+                btn.className = `file-btn ${i === index ? 'active' : ''}`;
+            });
+
+            currentPage = -1; // 切換檔案後跳到最新頁
+            fetchData();
+        }
+
+        function fetchData(page = null) {
+            document.getElementById('content').style.display = 'block'; // 保持顯示框架
+            document.getElementById('loading').style.display = 'none';
+            
+            // 讓表格變淡顯示載入感，而不是消失
+            document.getElementById('dataTable').style.opacity = '0.5';
+            
+            // 組合 API 網址
+            let url = `${GAS_URL}?mode=api&token=${encodeURIComponent(userToken)}&docIndex=${currentDocIndex}`;
+            if (page) url += `&page=${page}`;
+
+            fetch(url)
+            .then(res => res.json())
+            .then(json => {
+                document.getElementById('dataTable').style.opacity = '1';
+                
+                if (json.status === 'success') {
+                    renderTable(json);
+                } else if (json.status === 'empty') {
+                    renderTable({header:[], body:[], currentPage:1, totalPages:1});
+                    document.getElementById('tableHead').innerHTML = "<tr><th>無資料</th></tr>";
+                    document.getElementById('tableBody').innerHTML = "<tr><td>請檢查試算表內容</td></tr>";
+                } else {
+                    alert("讀取錯誤: " + json.message);
+                }
+            })
+            .catch(err => {
+                document.getElementById('dataTable').style.opacity = '1';
+                alert("連線錯誤");
+                console.error(err);
+            });
+        }
+
+        function renderTable(data) {
+            currentPage = data.currentPage;
+            
+            let theadHtml = "<tr>";
+            if (data.header) {
+                data.header.forEach(h => theadHtml += `<th>${h}</th>`);
+            }
+            theadHtml += "</tr>";
+            document.getElementById('tableHead').innerHTML = theadHtml;
+
+            let tbodyHtml = "";
+            if (data.body) {
+                data.body.forEach(row => {
+                    tbodyHtml += "<tr>";
+                    row.forEach(cell => tbodyHtml += `<td>${cell}</td>`);
+                    tbodyHtml += "</tr>";
+                });
+            }
+            document.getElementById('tableBody').innerHTML = tbodyHtml;
+
+            document.getElementById('pageInfo').innerText = `${data.currentPage} / ${data.totalPages}`;
+            document.getElementById('prevBtn').disabled = (data.currentPage <= 1);
+            document.getElementById('nextBtn').disabled = (data.currentPage >= data.totalPages);
+        }
+
+        function changePage(delta) {
+            fetchData(currentPage + delta);
+        }
+    </script>
+</body>
+</html>
